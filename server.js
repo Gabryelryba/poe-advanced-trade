@@ -236,6 +236,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, await staticData(p.split('/').pop()));
     }
 
+    // The app only works logged in: every route that talks to the trade
+    // search needs the account session.
+    if (['/api/search', '/api/fetch', '/api/multi'].includes(p) && !session.poesessid) {
+      return send(res, 401, { error: { message: 'Log in to Path of Exile to search.' }, loginRequired: true });
+    }
+
     if (req.method === 'POST' && p === '/api/search') {
       const { league, query, sort } = await readBody(req);
       if (!league || !query) return send(res, 400, { error: { message: 'league and query are required.' } });
@@ -262,7 +268,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
       const emit = (obj) => res.write(JSON.stringify(obj) + '\n');
       try {
-        const result = await multiSearch(body, { upstream, realm: REALM, emit, cacheDir: CACHE_DIR, loggedIn: Boolean(session.poesessid) });
+        const result = await multiSearch(body, { upstream, realm: REALM, emit, cacheDir: CACHE_DIR });
         emit({ type: 'result', ...result });
       } catch (err) {
         log('multi search error:', err.message);

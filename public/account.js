@@ -1,10 +1,10 @@
 'use strict';
-// Path of Exile account.
-// - Logged out: the panel only shows how to log in (Steam via the desktop
-//   window, or pasting the session in a regular browser).
-// - On login: the panel closes by itself and a short success toast shows.
-// - Logged in: the header button shows the account name; clicking it opens
-//   "Your account", the only place with "Switch account" and "Log Out".
+// Path of Exile account. The app only works logged in:
+// - logged out: only the login screen is shown (Steam through the desktop
+//   window, or pasting the session in a regular browser);
+// - logged in: the app is shown; the header button opens "Your account",
+//   the only place with "Switch account" and "Log Out";
+// - if the server says the session is gone (401), back to the login screen.
 (() => {
   const dlg = $('#accountDlg');
   const btn = $('#accountBtn');
@@ -13,8 +13,7 @@
   let current = { connected: false, account: null };
 
   $('#ssoBox').hidden = !desktop;
-  $('#ssoMissing').hidden = Boolean(desktop);
-  $('#accountHelp').open = !desktop;
+  $('#pasteBox').hidden = Boolean(desktop);
   $('#switchAccount').hidden = !desktop;
 
   const say = (cls, text) => { msg.className = cls; msg.textContent = text; };
@@ -34,32 +33,26 @@
 
   function render() {
     const on = current.connected;
-    btn.classList.toggle('on', on);
-    btn.textContent = on ? current.account || 'Logged in' : desktop ? 'Log in with Steam' : 'Log In';
-    btn.title = on ? 'Your account' : 'Log in to Path of Exile';
-    $('#accLoggedOut').hidden = on;
-    $('#accLoggedIn').hidden = !on;
+    $('#loginScreen').hidden = on;
+    $('#app').hidden = !on;
+    if (!on && dlg.open) dlg.close();
+    btn.textContent = current.account || 'Your account';
     $('#acctName').textContent = current.account || 'Logged in';
   }
 
   async function refresh() {
-    try { current = await api('/api/session'); } catch {}
+    try { current = await api('/api/session'); } catch { current = { connected: false, account: null }; }
     render();
   }
 
-  // logged in: close the panel and show a toast
   function loggedIn(account) {
     current = { connected: true, account };
+    say('', '');
     render();
-    if (dlg.open) dlg.close();
     toast(`Logged in as ${account || 'your account'}`);
   }
 
-  btn.onclick = () => {
-    say('', '');
-    render();
-    dlg.showModal();
-  };
+  btn.onclick = () => dlg.showModal();
 
   async function desktopLogin() {
     say('muted', 'Finish logging in on the pathofexile.com window…');
@@ -67,7 +60,7 @@
     try {
       const r = await desktop.login();
       if (r?.ok) loggedIn(r.account);
-      else say('', ''); // login window closed: back to the initial state, quietly
+      else say('', ''); // login window closed: stay on the login screen, quietly
     } catch (err) {
       say('error', `Could not log in: ${err.message}`);
     } finally {
@@ -87,6 +80,9 @@
       say('error', err.message);
     }
   };
+  $('#sessInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('#sessConnect').click(); }
+  });
 
   async function signOut() {
     if (desktop) await desktop.logout();
@@ -97,8 +93,6 @@
   $('#sessDisconnect').onclick = async () => {
     await signOut();
     render();
-    dlg.close();
-    toast('Logged out');
   };
 
   // switch = log out (also from the site, in the app window) and log in again
@@ -108,8 +102,11 @@
     desktopLogin();
   };
 
-  $('#sessInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); $('#sessConnect').click(); }
+  // the server refused a search because there is no session anymore
+  document.addEventListener('login-required', () => {
+    current = { connected: false, account: null };
+    say('error', 'Your session ended. Log in again to keep searching.');
+    render();
   });
 
   desktop?.onSessionChanged(refresh);

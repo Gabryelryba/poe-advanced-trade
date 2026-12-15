@@ -144,7 +144,12 @@ function silentRefresh() {
       if (!win.isDestroyed()) win.destroy();
       resolve(r);
     }
-    win.webContents.on('did-finish-load', async () => finish(await captureSession(win)));
+    win.webContents.on('did-finish-load', async () => {
+      // /my-account sends logged-out visitors to /login: the saved session is gone
+      const url = win.webContents.getURL();
+      if (url.startsWith(`${SITE}/`) && new URL(url).pathname.startsWith('/login')) return finish({ loggedOut: true });
+      finish(await captureSession(win));
+    });
     win.loadURL(`${SITE}/my-account`);
   });
 }
@@ -201,7 +206,9 @@ app.whenReady().then(async () => {
   mainWin.on('close', () => { clearTimeout(boundsTimer); saveWindowState(mainWin); });
   mainWin.loadURL(`http://localhost:${port}`);
   silentRefresh().then((r) => {
-    if (r && !mainWin.isDestroyed()) mainWin.webContents.send('poe-session-changed');
+    if (!r) return; // site unreachable (offline, Cloudflare check): keep the saved session
+    if (r.loggedOut) server.clearSession(); // expired on the site: back to the login screen
+    if (!mainWin.isDestroyed()) mainWin.webContents.send('poe-session-changed');
   });
 });
 

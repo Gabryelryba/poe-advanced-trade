@@ -104,7 +104,7 @@ function writeRate(cacheDir, key, rate) {
   } catch {}
 }
 
-async function multiSearch(body, { upstream, realm, emit, cacheDir, loggedIn = false }) {
+async function multiSearch(body, { upstream, realm, emit, cacheDir }) {
   const { league, status = 'securable', slots = [], totals = [], depth = 'normal', budget = null, rates: overrides = {} } = body || {};
   if (!league) throw new Error('League is required.');
   if (!slots.length) throw new Error('Add at least one item.');
@@ -169,14 +169,12 @@ async function multiSearch(body, { upstream, realm, emit, cacheDir, loggedIn = f
     }
   }
 
-  // --------------------------- phase 1b (logged in): weighted sum ranking
-  // Logged in, the site accepts the "weight" group: it ranks items by the sum
-  // of the requested stats, each weighted by 1/minimum (so 50% fire and 36
-  // dexterity weigh the same when they meet their target). One search per slot.
-  let weightedDone = false;
+  // ------------------------------------- phase 1b: weighted sum ranking
+  // The "weight" group ranks items by the sum of the requested stats, each
+  // weighted by 1/minimum (so 50% fire and 36 dexterity weigh the same when
+  // they meet their target). One search per slot.
   const weighted = totalsList.filter((t) => t.min != null && t.min !== '' && Number(t.min) > 0);
-  if (loggedIn && weighted.length) {
-    weightedDone = true;
+  if (weighted.length) {
     for (let i = 0; i < slots.length; i++) {
       const q = slotQuery(slots[i], { count: false });
       q.stats.push({
@@ -188,7 +186,6 @@ async function multiSearch(body, { upstream, realm, emit, cacheDir, loggedIn = f
       if (code === 200) {
         await fetchInto(pools[i], json, Math.max(cfg.statPool * 2, 20), labelOf(i));
       } else {
-        weightedDone = false;
         warnings.push(`${labelOf(i)}: the weighted sum search failed (${json?.error?.message || `error ${code}`}); used per-stat searches instead.`);
         break;
       }

@@ -24,13 +24,14 @@ keep refining it.
 The app opens in its own window. Keep the black console window open while you use it; closing it
 closes the app.
 
-### Log in (optional, recommended)
+### Log in
 
-Click **Log in with Steam** at the top right. A pathofexile.com window opens; log in exactly as you do on
-the site. When you are done the window closes by itself. Logged in, the trade site accepts more complex
-searches and the multi-item search gets better results.
+The app works with your Path of Exile account, so the first screen is the login. Click
+**Log in with Steam**: a pathofexile.com window opens; log in exactly as you do on the site. When you are
+done the window closes by itself and the app opens. Next time you start it, you are still logged in.
 
-Your session stays only on your computer and is only sent to pathofexile.com.
+Your session stays only on your computer and is only sent to pathofexile.com. To leave, click your
+account name at the top right → **Log Out**.
 
 ## macOS and Linux
 
@@ -91,7 +92,7 @@ Electron for the desktop window and the Steam login.
 ```bash
 npm install
 npm start          # desktop app (Electron)
-npm run server     # browser only: open http://localhost:8787
+npm run server     # browser only: open http://localhost:8787 (log in by pasting POESESSID)
 npm test
 ```
 
@@ -112,14 +113,16 @@ as GGG asks of tools), `POESESSID` (session cookie instead of logging in through
 
 ### How it works
 
+- Search routes (`/api/search`, `/api/fetch`, `/api/multi`) answer 401 without a session; the page then
+  shows the login screen. The site's static data (`/api/data/*`) and `/api/import` don't need it.
 - `POST /api/search` → `POST /api/trade2/search/poe2/<league>` (search id and up to 100 item ids)
 - `GET /api/fetch` → `GET /api/trade2/fetch/<ids>?query=<id>` (10 items at a time)
 - `POST /api/multi` → multi-item search, streamed as NDJSON (progress, then the result)
 - `POST /api/import` decodes a site link: the search is in the URL as gzip JSON in base64url (`H4sI...`)
 - Leagues, stats, items and filters are cached in `.cache/` for 6 hours.
 - Multi-item search: for each item it fetches cheap candidates that give at least one of the total stats
-  (`count` group); logged in, it also ranks candidates by the weighted sum of the totals (`weight` group,
-  refused for guests). If no combination closes, it searches for the items with the most of whatever is
+  (`count` group) and ranks candidates by the weighted sum of the totals (`weight` group, each stat
+  weighted by 1/minimum). If no combination closes, it searches for the items with the most of whatever is
   missing (`sort: stat.<id>`). Prices are converted to Exalted Orbs with the site's currency exchange,
   then one item per slot is combined (depth-first search pruned by price and by totals).
 
@@ -129,7 +132,8 @@ On pathofexile.com the Steam button goes through `steamcommunity.com` and back; 
 session (`POESESSID` cookie). The login page is behind a Cloudflare check, so it can't be scripted.
 The desktop app opens pathofexile.com in its own window; when the account page loads, it reads
 `POESESSID` from that window, hands it to the local server and closes the window. The login window keeps
-its cookies, so the session is renewed in the background on start.
+its cookies, so the session is renewed in the background on start; if the site says it has expired, the
+app logs out and shows the login screen.
 
 On Linux (including WSLg) Chromium blocklists the GPU, which turns WebGL off and makes Cloudflare's check
 loop; the app turns the GPU blocklist off there. If the login gets stuck, `.cache/login-debug.log` lists

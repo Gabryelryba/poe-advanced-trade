@@ -14,7 +14,7 @@ const STAT_GROUP_TYPES = [
   { id: 'not', text: 'Not', tip: 'the item must have none of these' },
   { id: 'if', text: 'If', tip: 'if the item has the stat, it must be in range' },
   { id: 'count', text: 'Count', tip: 'the item must have at least N of these' },
-  { id: 'weight', text: 'Weighted Sum', tip: 'sum of values × weight; requires being logged in' },
+  { id: 'weight', text: 'Weighted Sum', tip: 'sum of the stat values × their weight must be in range' },
 ];
 const GROUP_HAS_RANGE = new Set(['count', 'weight']);
 
@@ -36,7 +36,7 @@ function el(html) {
 function statRow({ id, value = {}, disabled = false }, { weight = false, onChange }) {
   const s = state.statById.get(id);
   const row = el(`
-    <div class="srow${disabled ? ' off' : ''}" data-id="${esc(id)}">
+    <div class="srow${disabled ? ' off' : ''}${weight ? ' has-weight' : ''}" data-id="${esc(id)}">
       <input type="checkbox" class="s-on" title="Enable/disable" ${disabled ? '' : 'checked'}>
       <span class="s-text" title="${esc(id)}"><span class="badge k-${esc(s?.kind || id.split('.')[0])}">${esc(TYPE_LABEL[s?.kind] || s?.kind || id.split('.')[0])}</span>${esc(s ? s.text : id)}</span>
       <input type="number" step="any" class="s-min" placeholder="min" value="${value.min ?? ''}">
@@ -61,7 +61,7 @@ function readStatRow(row) {
 
 // "+ Add Stat Filter" input (same component as the site)
 function addStatInput(placeholder, onPick) {
-  const box = el(`<div class="ac add-stat"><input placeholder="${esc(placeholder)}"><ul class="ac-list" hidden></ul></div>`);
+  const box = el(`<div class="ac add-stat"><input placeholder="${esc(placeholder)}"><span class="caret" aria-hidden="true"></span><ul class="ac-list" hidden></ul></div>`);
   const input = $('input', box);
   autocomplete(input, () => state.stats, (m) => {
     if (!m) return;
@@ -76,18 +76,28 @@ class ItemEditor {
   constructor({ onChange } = {}) {
     this.onChange = onChange || (() => {});
     this.picked = null; // { name, type } picked from the suggestions
+    // Same layout as the site: search bar (item search + league + status),
+    // then two columns: catalog filter groups on the left, Stat Filters on the right.
     this.root = el(`
       <div class="editor">
         <div class="searchbar">
-          <div class="ac grow"><input class="item-search" placeholder="Search Items..."><ul class="ac-list" hidden></ul></div>
-          <button type="button" class="ghost clear-item">Clear</button>
+          <div class="ac item-search-box"><input class="item-search" placeholder="Search Items..."><span class="caret" aria-hidden="true"></span><ul class="ac-list" hidden></ul></div>
+          <div class="bar-slot"></div>
         </div>
-        <section class="stat-filters">
-          <h3>Stat Filters</h3>
-          <div class="sgroups"></div>
-          <select class="add-group"><option value="">+ Add Stat Group</option>${STAT_GROUP_TYPES.map((t) => `<option value="${t.id}">${t.text}: ${t.tip}</option>`).join('')}</select>
-        </section>
-        <div class="fgroups"></div>
+        <div class="filters">
+          <div class="col-left fgroups"></div>
+          <div class="col-right stat-panel">
+            <div class="panel-head">
+              <input type="checkbox" class="stats-on" title="Enable/disable stat filters" checked>
+              <span class="panel-title">Stat Filters</span>
+              <button type="button" class="x clear-stats" title="Clear stat filters">×</button>
+            </div>
+            <div class="sgroups"></div>
+            <div class="add-group-row">
+              <select class="add-group"><option value="">+ Add Stat Group</option>${STAT_GROUP_TYPES.map((t) => `<option value="${t.id}">${t.text}</option>`).join('')}</select>
+            </div>
+          </div>
+        </div>
       </div>`);
     this.searchInput = $('.item-search', this.root);
     autocomplete(this.searchInput, () => state.items, (m) => {
@@ -95,7 +105,12 @@ class ItemEditor {
       this.onChange();
     });
     this.searchInput.addEventListener('change', () => this.onChange());
-    $('.clear-item', this.root).onclick = () => { this.setQuery({}); this.onChange(); };
+    $('.stats-on', this.root).onchange = (e) => $('.stat-panel', this.root).classList.toggle('off', !e.target.checked);
+    $('.clear-stats', this.root).onclick = () => {
+      $('.sgroups', this.root).innerHTML = '';
+      this.addStatGroup({ type: 'and', filters: [] });
+      this.onChange();
+    };
     $('.add-group', this.root).onchange = (e) => {
       if (!e.target.value) return;
       this.addStatGroup({ type: e.target.value, filters: [] });
@@ -111,35 +126,34 @@ class ItemEditor {
   // ------------------------------------------------------- stat groups
   addStatGroup(g) {
     const range = GROUP_HAS_RANGE.has(g.type);
+    // like the site, the first "And" group has no header: just its rows and "+ Add Stat Filter"
+    const first = !$('.sgroups', this.root).children.length;
     const box = el(`
-      <div class="sgroup${g.disabled ? ' off' : ''}">
+      <div class="sgroup${g.disabled ? ' off' : ''}${first && g.type === 'and' ? ' base' : ''}">
         <div class="sg-head">
           <input type="checkbox" class="g-on" title="Enable/disable group" ${g.disabled ? '' : 'checked'}>
-          <select class="g-type">${STAT_GROUP_TYPES.map((t) => `<option value="${t.id}" ${t.id === g.type ? 'selected' : ''}>${t.text}</option>`).join('')}</select>
-          <span class="g-range" ${range ? '' : 'hidden'}>
-            <input type="number" step="any" class="g-min" placeholder="min" value="${g.value?.min ?? ''}">
-            <input type="number" step="any" class="g-max" placeholder="max" value="${g.value?.max ?? ''}">
-          </span>
-          <span class="g-tip muted"></span>
+          <select class="g-type" title="${esc(STAT_GROUP_TYPES.find((t) => t.id === g.type)?.tip || '')}">${STAT_GROUP_TYPES.map((t) => `<option value="${t.id}" ${t.id === g.type ? 'selected' : ''}>${t.text}</option>`).join('')}</select>
+          <input type="number" step="any" class="g-min" placeholder="min" value="${g.value?.min ?? ''}" ${range ? '' : 'hidden'}>
+          <input type="number" step="any" class="g-max" placeholder="max" value="${g.value?.max ?? ''}" ${range ? '' : 'hidden'}>
           <button type="button" class="x" title="Remove group">×</button>
         </div>
         <div class="sg-rows"></div>
       </div>`);
     const rows = $('.sg-rows', box);
     const typeSel = $('.g-type', box);
-    const tip = () => ($('.g-tip', box).textContent = STAT_GROUP_TYPES.find((t) => t.id === typeSel.value)?.tip || '');
     const addRow = (f) => rows.append(statRow(f, { weight: typeSel.value === 'weight', onChange: () => this.onChange() }));
     for (const f of g.filters || []) addRow(f);
     box.append(addStatInput('+ Add Stat Filter', (id) => { addRow({ id }); this.onChange(); }));
     typeSel.onchange = () => {
-      $('.g-range', box).hidden = !GROUP_HAS_RANGE.has(typeSel.value);
+      const range = GROUP_HAS_RANGE.has(typeSel.value);
+      $('.g-min', box).hidden = !range;
+      $('.g-max', box).hidden = !range;
+      typeSel.title = STAT_GROUP_TYPES.find((t) => t.id === typeSel.value)?.tip || '';
       // weight only exists in Weighted Sum: rebuild the rows with/without it
       const current = [...rows.children].map(readStatRow);
       rows.innerHTML = '';
       current.forEach(addRow);
-      tip();
     };
-    tip();
     $('.g-on', box).onchange = (e) => box.classList.toggle('off', !e.target.checked);
     $('.sg-head .x', box).onclick = () => { box.remove(); this.onChange(); };
     $('.sgroups', this.root).append(box);
@@ -147,33 +161,48 @@ class ItemEditor {
   }
 
   // ------------------------------------------ catalog filter groups
+  // Like the site, the checkbox in a group header both opens the group and
+  // turns its filters on; a closed group keeps its values but they don't apply.
   renderFilterGroups() {
     const wrap = $('.fgroups', this.root);
     for (const g of state.filterGroups) {
-      if (g.id === 'status_filters') continue; // status is global, shown at the top
+      if (g.id === 'status_filters') continue; // status is global, in the search bar
       const card = el(`
-        <section class="fgroup${g.hidden ? ' collapsed' : ''}" data-group="${esc(g.id)}">
+        <section class="fgroup${g.hidden ? ' collapsed' : ''}" data-group="${esc(g.id)}" data-default-open="${g.hidden ? '0' : '1'}">
           <header>
-            <input type="checkbox" class="fg-on" title="Enable/disable group" checked>
+            <input type="checkbox" class="fg-on" title="Show and apply these filters" ${g.hidden ? '' : 'checked'}>
             <button type="button" class="fg-title">${esc(g.title || g.id)}</button>
-            <span class="fg-count muted"></span>
+            <span class="fg-count"></span>
           </header>
           <div class="fg-body"></div>
         </section>`);
       const body = $('.fg-body', card);
-      for (const f of g.filters) body.append(this.filterField(f));
-      $('.fg-title', card).onclick = () => card.classList.toggle('collapsed');
-      $('.fg-on', card).onchange = (e) => card.classList.toggle('off', !e.target.checked);
+      for (const f of g.filters) {
+        body.append(this.filterField(f));
+        // "halfSpan" in the catalog: half width, with nothing beside it (e.g. Reload Time)
+        if (f.halfSpan) body.append(el('<div class="ff-spacer"></div>'));
+      }
+      const setOpen = (open) => {
+        card.classList.toggle('collapsed', !open);
+        $('.fg-on', card).checked = open;
+        this.onChange();
+      };
+      $('.fg-title', card).onclick = () => setOpen(card.classList.contains('collapsed'));
+      $('.fg-on', card).onchange = (e) => setOpen(e.target.checked);
       wrap.append(card);
     }
   }
 
+  // Each field is one row like on the site: the label block on the left and
+  // the controls on the right (min/max boxes, a select, a text box, or a
+  // select plus min/max as in Buyout Price). Half-width fields sit two per row.
   filterField(f) {
     const opts = f.option?.options;
+    const kind = opts && f.minMax ? 'k-selmm' : opts ? 'k-sel' : f.input ? 'k-txt' : 'k-mm';
     const wide = f.fullSpan ? ' full' : '';
     // div, not label: a label would forward the list click to the field and reopen it
-    const field = el(`<div class="ff${wide}" data-id="${esc(f.id)}" ${f.tip ? `title="${esc(f.tip)}"` : ''}><span class="ff-label">${esc(f.text)}</span><span class="ff-in"></span></div>`);
-    const box = $('.ff-in', field);
+    const field = el(`<div class="ff ${kind}${wide}" data-id="${esc(f.id)}"><span class="ff-label" title="${esc(f.tip || f.text)}">${esc(f.text)}${f.tip ? ' <span class="tip">(?)</span>' : ''}</span></div>`);
+    const box = field;
     if (opts) {
       // the site's default is the option without an id (not always the first:
       // in Sale Type the first is "Any" and the default is "Buyout or Fixed Price")
@@ -187,10 +216,11 @@ class ItemEditor {
     return field;
   }
 
+  // a closed group that still holds values shows how many, so they aren't forgotten
   updateCounts() {
     for (const card of this.root.querySelectorAll('.fgroup')) {
-      const n = [...card.querySelectorAll('.ff')].filter((f) => this.fieldValue(f)).length;
-      $('.fg-count', card).textContent = n ? `${n} active` : '';
+      const n = card.classList.contains('collapsed') ? [...card.querySelectorAll('.ff')].filter((f) => this.fieldValue(f)).length : 0;
+      $('.fg-count', card).textContent = n ? `${n} set, not applied` : '';
     }
   }
 
@@ -228,7 +258,7 @@ class ItemEditor {
         const r = rangeOf($('.g-min', box), $('.g-max', box));
         if (Object.keys(r).length) g.value = r;
       }
-      if (!$('.g-on', box).checked) g.disabled = true;
+      if (!$('.g-on', box).checked || !$('.stats-on', this.root).checked) g.disabled = true;
       return g;
     });
     if (!q.stats.length) q.stats = [{ type: 'and', filters: [] }];
@@ -252,10 +282,14 @@ class ItemEditor {
     $('.sgroups', this.root).innerHTML = '';
     const groups = q.stats?.length ? q.stats : [{ type: 'and', filters: [] }];
     for (const g of groups) this.addStatGroup({ ...g, type: STAT_GROUP_TYPES.some((t) => t.id === g.type) ? g.type : 'and' });
+    $('.stats-on', this.root).checked = true;
+    $('.stat-panel', this.root).classList.remove('off');
     for (const card of this.root.querySelectorAll('.fgroup')) {
       const data = q.filters?.[card.dataset.group];
-      $('.fg-on', card).checked = !data?.disabled;
-      card.classList.toggle('off', Boolean(data?.disabled));
+      const hasValues = Boolean(data?.filters && Object.keys(data.filters).length);
+      const open = hasValues ? !data.disabled : card.dataset.defaultOpen === '1';
+      card.classList.toggle('collapsed', !open);
+      $('.fg-on', card).checked = open;
       for (const field of card.querySelectorAll('.ff')) {
         const v = data?.filters?.[field.dataset.id] || {};
         const opt = $('.f-opt', field);
@@ -267,7 +301,6 @@ class ItemEditor {
         const max = $('.f-max', field);
         if (max) max.value = v.max ?? '';
       }
-      if (data?.filters && Object.keys(data.filters).length) card.classList.remove('collapsed');
     }
     this.updateCounts();
   }

@@ -37,9 +37,15 @@
     $('#searchBtn').textContent = editors.length < 2 ? 'Search' : `Find Combinations (${editors.length} items)`;
   }
 
+  // before removing an item, take the shared league/status out of its search bar
+  const parkGlobals = () => $('#barGlobals').append($('.bar-league'), $('.bar-status'));
+
   function select(i) {
     active = i;
     editors.forEach((ed, j) => (ed.root.hidden = j !== i));
+    // league and status are shared: they move into the visible item's search bar
+    const slot = $('.bar-slot', editors[i].root);
+    slot.append($('.bar-league'), $('.bar-status'));
     renderTabs();
   }
 
@@ -52,6 +58,7 @@
   }
 
   function removeItem(i) {
+    parkGlobals();
     editors[i].root.remove();
     editors.splice(i, 1);
     select(Math.min(active, editors.length - 1));
@@ -91,6 +98,7 @@
   const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
 
   function restore(s) {
+    parkGlobals();
     editors.splice(0).forEach((ed) => ed.root.remove());
     $('#sumRows').innerHTML = '';
     for (const q of s?.items?.length ? s.items : [null]) addItem(q);
@@ -108,7 +116,7 @@
     try {
       const r = await api('/api/import', { method: 'POST', body: { text: $('#importText').value } });
       if (r.league && state.leagues.some((l) => l.id === r.league)) {
-        $('#league').value = r.league;
+        setSelectValue($('#league'), r.league);
         localStorage.setItem('league', r.league);
       }
       if (r.query.status?.option) setSelectValue($('#status'), r.query.status.option);
@@ -240,6 +248,11 @@
     };
     setSummary('progress', 'Starting…');
     const res = await fetch('/api/multi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 401 && json.loginRequired) document.dispatchEvent(new Event('login-required'));
+      throw new Error(json.error?.message || `Error ${res.status}`);
+    }
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -283,7 +296,7 @@
     if (!r.combos.length) {
       list.insertAdjacentHTML('beforeend', `<div class="warn">No combination of the candidates found reaches every minimum.${
         r.closest.length ? ' Below are the closest ones (what is missing is in red).' : ''
-      } Try the Deep depth, loosen some item filters or log in.</div>`);
+      } Try the Deep depth or loosen some item filters.</div>`);
     }
     (r.combos.length ? r.combos : r.closest).forEach((c, i) => list.append(renderCombo(c, i, r, payload)));
   }
@@ -350,6 +363,7 @@
     const savedLeague = localStorage.getItem('league');
     if (savedLeague && state.leagues.some((l) => l.id === savedLeague)) $('#league').value = savedLeague;
     $('#league').onchange = () => localStorage.setItem('league', $('#league').value);
+    searchSelect($('#league'));
 
     const statusOpts = state.filterGroups.find((g) => g.id === 'status_filters')?.filters[0]?.option?.options || [];
     fillSelect($('#status'), statusOpts);
@@ -368,14 +382,16 @@
   $('#more').onclick = () => loadMore().catch((err) => setSummary('error', esc(err.message)));
   $('#importBtn').onclick = doImport;
   $('#importText').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doImport(); } });
-  $('#clearAll').onclick = () => {
-    restore(null);
+  // Clear: like the site, empties the form of the item being edited
+  $('#clearItem').onclick = () => {
+    editors[active].setQuery({});
+    renderTabs();
     save();
-    localStorage.removeItem(RESULTS);
-    single = null;
-    $('#list').innerHTML = '';
-    $('#more').hidden = true;
-    setSummary('muted', 'Search cleared.');
+  };
+  // Hide/Show Filters: like the site, leaves only the search bar
+  $('#toggleFilters').onclick = () => {
+    const hidden = document.body.classList.toggle('filters-hidden');
+    $('#toggleFilters').innerHTML = hidden ? 'Show Filters <span class="chev">▼</span>' : 'Hide Filters <span class="chev">▲</span>';
   };
   for (const id of ['status', 'sort', 'mDepth', 'mBudget', 'mDivRate']) $('#' + id).addEventListener('change', saveSoon);
   $('#sumBox').addEventListener('input', saveSoon);

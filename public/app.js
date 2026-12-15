@@ -21,7 +21,8 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok || json.error) throw new Error(json.error?.message || `Erro ${res.status}`);
+  if (res.status === 401 && json.loginRequired) document.dispatchEvent(new Event('login-required'));
+  if (!res.ok || json.error) throw new Error(json.error?.message || `Error ${res.status}`);
   return json;
 }
 

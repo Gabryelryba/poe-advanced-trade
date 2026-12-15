@@ -7,115 +7,120 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <h1>PoE <span>Advanced Trade</span></h1>
-  <div class="top-right">
-    <label>League <select id="league"></select></label>
-    <button type="button" id="accountBtn" class="account">Log In</button>
-  </div>
-</header>
 
-<dialog id="accountDlg">
-  <form method="dialog" id="accountForm">
-  <!-- logged out: only the way in -->
-  <section id="accLoggedOut">
-    <h2>Log in to Path of Exile</h2>
-    <p class="muted">With your account the trade site accepts more complex searches, and the multi-item search ranks candidates by the sum of the stats you want.</p>
+<!-- Logged out: the only screen. The app needs a Path of Exile account. -->
+<section id="loginScreen" class="login-screen" hidden>
+  <div class="login-card">
+    <h1>PoE <span>Advanced Trade</span></h1>
+    <p class="muted">Log in with your Path of Exile account to search the trade site.</p>
     <div id="ssoBox" hidden>
       <button type="button" id="ssoLogin" class="primary sso">Log in with Steam</button>
       <p class="hint">Opens pathofexile.com in an app window. Log in as you do on the site; the window closes by itself when you are done.</p>
     </div>
-    <p id="ssoMissing" class="hint" hidden>To log in with one click (Steam), open the desktop app (<code>start.bat</code> on Windows, <code>./start.sh</code> on Linux/macOS). In a regular browser you can only paste the session.</p>
-    <details id="accountHelp">
-      <summary>Paste the session manually</summary>
+    <div id="pasteBox" hidden>
+      <p class="hint">In a regular browser the app can't open the login window. Log in on the site and paste your session:</p>
       <ol>
-        <li>Open <a href="https://www.pathofexile.com/login" target="_blank" rel="noopener">pathofexile.com/login</a> in your browser and log in with <b>Steam</b> (or email).</li>
-        <li>On the site press <kbd>F12</kbd> → <b>Application</b> (Chrome/Edge) or <b>Storage</b> (Firefox) → <b>Cookies</b> → <code>https://www.pathofexile.com</code>.</li>
-        <li>Copy the <code>POESESSID</code> value (32 letters and digits) and paste it below.</li>
+        <li>Open <a href="https://www.pathofexile.com/login" target="_blank" rel="noopener">pathofexile.com/login</a> and log in with <b>Steam</b> (or email).</li>
+        <li>Press <kbd>F12</kbd> → <b>Application</b> (Chrome/Edge) or <b>Storage</b> (Firefox) → <b>Cookies</b> → <code>https://www.pathofexile.com</code>.</li>
+        <li>Copy the <code>POESESSID</code> value and paste it below.</li>
       </ol>
-      <p class="hint">The value is stored only on this computer, outside the app folder, and is only sent to pathofexile.com. It gives access to your account, so do not share it. Logging out on the site invalidates it.</p>
       <label>POESESSID <input id="sessInput" type="password" autocomplete="off" spellcheck="false" placeholder="paste here"></label>
-      <button type="button" id="sessConnect" class="ghost">Connect with pasted session</button>
-    </details>
+      <button type="button" id="sessConnect" class="primary">Log In</button>
+      <p class="hint">The value is stored only on this computer, outside the app folder, and is only sent to pathofexile.com. It gives access to your account, so do not share it.</p>
+    </div>
     <p id="accountMsg" role="status"></p>
-    <div class="dlg-actions">
-      <button value="close" class="ghost">Cancel</button>
-    </div>
-  </section>
+  </div>
+</section>
 
-  <!-- logged in: only opened when you click the account name in the header -->
-  <section id="accLoggedIn" hidden>
-    <h2>Your account</h2>
-    <p class="acct-name" id="acctName"></p>
-    <p class="muted">Searches are using your account.</p>
-    <div class="dlg-actions">
-      <button type="button" id="switchAccount" class="ghost" hidden>Switch account</button>
-      <button type="button" id="sessDisconnect" class="ghost">Log Out</button>
-      <button value="close" class="primary">OK</button>
-    </div>
-  </section>
-  </form>
-</dialog>
+<div id="app" hidden>
+  <header class="top">
+    <h1>PoE <span>Advanced Trade</span></h1>
+    <button type="button" id="accountBtn" class="account" title="Your account"></button>
+  </header>
 
-<div id="toast" role="status" hidden></div>
+  <dialog id="accountDlg">
+    <form method="dialog">
+      <h2>Your account</h2>
+      <p class="acct-name" id="acctName"></p>
+      <p class="muted">Searches are using your account.</p>
+      <div class="dlg-actions">
+        <button type="button" id="switchAccount" class="ghost" hidden>Switch account</button>
+        <button type="button" id="sessDisconnect" class="ghost">Log Out</button>
+        <button value="close" class="primary">OK</button>
+      </div>
+    </form>
+  </dialog>
 
-<main class="page">
-  <div class="search-top">
-    <div class="field"><span class="ff-label">Status</span><select id="status"></select></div>
+  <div id="toast" role="status" hidden></div>
+
+  <main class="page">
     <div class="import">
       <input id="importText" placeholder="Paste a pathofexile.com/trade2 link (or the search JSON) into the current item">
       <button type="button" id="importBtn" class="ghost">Import</button>
     </div>
-  </div>
 
-  <!-- one tab per item, each with the site's search form -->
-  <nav class="item-tabs" id="itemTabs" role="tablist"></nav>
-  <div id="editors"></div>
+    <!-- one tab per item, each with the site's search form -->
+    <nav class="item-tabs" id="itemTabs" role="tablist"></nav>
+    <div id="editors"></div>
 
-  <!-- only shown with 2 or more items -->
-  <section id="sumBox" class="sumbox" hidden>
-    <h3>Total Stat Filters</h3>
-    <p class="hint">
-      Apply to the total of all items together. <b class="k-pseudo">Pseudo</b> stats are the totals the trade site computes for an item
-      from every source (e.g. <i>+# total to Dexterity</i> includes Dexterity and "all Attributes");
-      <b class="k-explicit">Explicit</b>, <b class="k-implicit">Implicit</b> and the others count only that modifier.
-    </p>
-    <div id="sumRows" class="sg-rows"></div>
-    <div id="sumAdd"></div>
-    <details class="combo-opts">
-      <summary>Combination options</summary>
-      <div class="opts-grid">
-        <label>Depth
-          <select id="mDepth">
-            <option value="fast">Fast (cheapest only)</option>
-            <option value="normal" selected>Normal</option>
-            <option value="deep">Deep (more searches)</option>
+    <!-- only shown with 2 or more items -->
+    <section id="sumBox" class="sumbox" hidden>
+      <div class="panel-head"><span class="panel-title">Total Stat Filters</span></div>
+      <p class="hint">
+        Apply to the total of all items together. <b class="k-pseudo">Pseudo</b> stats are the totals the trade site computes for an item
+        from every source (e.g. <i>+# total to Dexterity</i> includes Dexterity and "all Attributes");
+        <b class="k-explicit">Explicit</b>, <b class="k-implicit">Implicit</b> and the others count only that modifier.
+      </p>
+      <div id="sumRows" class="sg-rows"></div>
+      <div id="sumAdd"></div>
+      <details class="combo-opts">
+        <summary>Combination options</summary>
+        <div class="opts-grid">
+          <label>Depth
+            <select id="mDepth">
+              <option value="fast">Fast (cheapest only)</option>
+              <option value="normal" selected>Normal</option>
+              <option value="deep">Deep (more searches)</option>
+            </select>
+          </label>
+          <label>Max budget (Exalted Orb) <input id="mBudget" type="number" min="0" step="any" placeholder="no limit"></label>
+          <label>1 Divine Orb = ? Exalted Orb <input id="mDivRate" type="number" min="0" step="any" placeholder="auto (exchange)"></label>
+        </div>
+      </details>
+    </section>
+
+    <!-- same placement as the site: Search centered, Clear and Hide Filters on the right -->
+    <div class="search-actions">
+      <span></span>
+      <button type="button" id="searchBtn" class="primary search-btn">Search</button>
+      <div class="actions-right">
+        <button type="button" id="clearItem" class="ghost">Clear</button>
+        <button type="button" id="toggleFilters" class="ghost">Hide Filters <span class="chev">▲</span></button>
+      </div>
+    </div>
+
+    <section class="results">
+      <div class="results-head">
+        <div id="summary" class="muted"></div>
+        <label class="sort">Sort by
+          <select id="sort">
+            <option value="price:asc">Price: lowest first</option>
+            <option value="price:desc">Price: highest first</option>
+            <option value="indexed:desc">Listed: newest first</option>
           </select>
         </label>
-        <label>Max budget (Exalted Orb) <input id="mBudget" type="number" min="0" step="any" placeholder="no limit"></label>
-        <label>1 Divine Orb = ? Exalted Orb <input id="mDivRate" type="number" min="0" step="any" placeholder="auto (exchange)"></label>
       </div>
-    </details>
-  </section>
+      <div id="list"></div>
+      <button id="more" class="ghost" hidden>Load more</button>
+    </section>
+  </main>
 
-  <div class="search-actions">
-    <label>Sort by
-      <select id="sort">
-        <option value="price:asc">Price: lowest first</option>
-        <option value="price:desc">Price: highest first</option>
-        <option value="indexed:desc">Listed: newest first</option>
-      </select>
-    </label>
-    <button type="button" id="clearAll" class="ghost">Clear</button>
-    <button type="button" id="searchBtn" class="primary">Search</button>
+  <!-- league and status are shared by all items; they sit in the active item's search bar, like on the site -->
+  <div id="barGlobals" hidden>
+    <div class="bar-league"><select id="league"></select></div>
+    <div class="bar-status"><select id="status"></select></div>
   </div>
-
-  <section class="results">
-    <div id="summary" class="muted"></div>
-    <div id="list"></div>
-    <button id="more" class="ghost" hidden>Load more</button>
-  </section>
-</main>
+</div>
 
 <script src="app.js"></script>
 <script src="editor.js"></script>
