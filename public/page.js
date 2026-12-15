@@ -336,6 +336,94 @@
     return el;
   }
 
+  // ------------------------------------------------------ saved searches
+  // Searches saved with a title (on this computer, through /api/saved).
+  // Loading one fills the form; it runs only when you press Search.
+  let loadedTitle = ''; // title of the saved search last loaded, offered again when saving
+
+  const savedMsg = (cls, text) => { const m = $('#savedMsg'); m.className = cls; m.textContent = text; };
+
+  // default title: the item names of the current search ("Gloves + Belt + Body Armour")
+  const suggestTitle = () => loadedTitle || editors.map((ed, i) => ed.label() || `Item ${i + 1}`).join(' + ');
+
+  function savedSummary(form) {
+    const items = (form.items || []).length;
+    const totals = (form.sums || []).length;
+    return `${items} item${items === 1 ? '' : 's'}${totals ? ` · ${totals} total stat filter${totals === 1 ? '' : 's'}` : ''}${form.league ? ` · ${form.league}` : ''}`;
+  }
+
+  async function renderSavedList() {
+    const list = $('#savedList');
+    let searches = [];
+    try { searches = (await api('/api/saved')).searches; } catch (err) { savedMsg('error', err.message); }
+    list.innerHTML = searches.length ? '' : '<li class="empty">No saved searches yet.</li>';
+    for (const s of searches) {
+      const li = document.createElement('li');
+      const when = new Date(s.updatedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      li.innerHTML = `
+        <div class="saved-info">
+          <div class="saved-title">${esc(s.title)}</div>
+          <div class="muted">${esc(savedSummary(s.form))} · saved ${esc(when)}</div>
+        </div>
+        <button type="button" class="ghost load">Load</button>
+        <button type="button" class="ghost del">Delete</button>`;
+      $('.load', li).onclick = () => loadSaved(s);
+      // delete asks once more on the same button, without a pop-up
+      $('.del', li).onclick = async (e) => {
+        const b = e.currentTarget;
+        if (!b.classList.contains('confirm')) {
+          b.classList.add('confirm');
+          b.textContent = 'Confirm delete';
+          setTimeout(() => { b.classList.remove('confirm'); b.textContent = 'Delete'; }, 4000);
+          return;
+        }
+        try {
+          await api(`/api/saved/${s.id}`, { method: 'DELETE' });
+          if (loadedTitle === s.title) loadedTitle = '';
+          savedMsg('muted', `Deleted "${s.title}".`);
+        } catch (err) {
+          savedMsg('error', err.message);
+        }
+        renderSavedList();
+      };
+      list.append(li);
+    }
+  }
+
+  function loadSaved(s) {
+    restore(s.form);
+    save(); // it also becomes the last search, so it comes back on the next start
+    loadedTitle = s.title;
+    $('#savedDlg').close();
+    $('#savedNotice').hidden = true;
+    $('#list').innerHTML = '';
+    $('#more').hidden = true;
+    setSummary('muted', `Loaded "${esc(s.title)}". Press ${esc($('#searchBtn').textContent)} to run it.`);
+  }
+
+  async function saveCurrent() {
+    const title = $('#saveTitle').value.trim();
+    if (!title) { savedMsg('error', 'Give the search a title.'); $('#saveTitle').focus(); return; }
+    try {
+      const r = await api('/api/saved', { method: 'POST', body: { title, form: snapshot() } });
+      loadedTitle = r.title;
+      savedMsg('ok', r.updated ? `Updated "${r.title}".` : `Saved "${r.title}".`);
+      renderSavedList();
+    } catch (err) {
+      savedMsg('error', err.message);
+    }
+  }
+
+  $('#savedBtn').onclick = () => {
+    savedMsg('', '');
+    $('#saveTitle').value = suggestTitle();
+    $('#savedDlg').showModal();
+    $('#saveTitle').select();
+    renderSavedList();
+  };
+  $('#saveSearchBtn').onclick = saveCurrent;
+  $('#saveTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveCurrent(); } });
+
   // ---------------------------------------------------------------- init
   async function init() {
     setSummary('muted', 'Loading trade data…');

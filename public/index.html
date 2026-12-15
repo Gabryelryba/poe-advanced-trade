@@ -36,6 +36,7 @@
   <header class="top">
     <h1>PoE <span>Advanced Trade</span></h1>
     <div class="top-right">
+      <button type="button" id="savedBtn" class="account">Saved Searches</button>
       <button type="button" id="sessionWarn" class="session-warn" hidden></button>
       <button type="button" id="accountBtn" class="account" title="Your account"></button>
     </div>
@@ -51,6 +52,23 @@
         <button type="button" id="switchAccount" class="ghost" hidden>Switch account</button>
         <button type="button" id="sessDisconnect" class="ghost">Log Out</button>
         <button value="close" class="primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- searches saved with a title, kept on this computer -->
+  <dialog id="savedDlg">
+    <form method="dialog">
+      <h2>Saved Searches</h2>
+      <div class="save-row">
+        <input id="saveTitle" maxlength="80" placeholder="Title for the current search" autocomplete="off">
+        <button type="button" id="saveSearchBtn" class="primary">Save</button>
+      </div>
+      <p class="hint">Saves the whole current search: every item, its filters, the total stat filters, league and status. Saving with a title that already exists updates that search.</p>
+      <p id="savedMsg" role="status"></p>
+      <ul id="savedList" class="saved-list"></ul>
+      <div class="dlg-actions">
+        <button value="close" class="ghost">Close</button>
       </div>
     </form>
   </dialog>

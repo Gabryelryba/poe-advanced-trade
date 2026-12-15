@@ -61,6 +61,9 @@ saved searches are kept outside the app folder, so you don't lose them.
     (e.g. *+# total to Dexterity* includes Dexterity and "all Attributes").
   - **Explicit**, **Implicit** and the others count only that exact modifier.
 - **Import**: paste a pathofexile.com/trade2 link to load that search into the current item.
+- **Saved Searches** (top right): give the current search a title and save it; the list lets you **Load**
+  or **Delete** them. Loading fills the form and doesn't run it, so it spends no searches until you press
+  Search. Saving with a title that already exists updates that search.
 - Your search form is saved. Results are not, because prices and listings change: when you reopen the
   app (or log in again) with a saved search, it tells you and runs that search again with current listings.
 - You stay logged in between runs. The site keeps a login for about 30 days; a few days before it ends
@@ -146,6 +149,7 @@ the pages the login window went through (no query strings, no cookies).
 
 - Session: `~/.config/poe2-trade/session.json` (outside the app folder, readable only by your user).
 - Search form: `~/.config/poe2-trade/state.json` (results are never saved; the search runs again).
+- Saved searches (with titles): `~/.config/poe2-trade/saved-searches.json`.
 - Window size and position: `~/.config/poe2-trade/window.json`.
 
 ### Session lifetime (no refresh token)

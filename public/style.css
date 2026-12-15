@@ -351,3 +351,21 @@ button.sso { width: 100%; padding: 12px; font-size: 15px; margin: 6px 0; }
 }
 .trade-link:hover { border-color: var(--accent); }
 .trade-link:not([href]) { opacity: .5; pointer-events: none; }
+
+/* ---------- saved searches ---------- */
+dialog#savedDlg { background: var(--panel); color: var(--text); border: 1px solid var(--line); width: min(640px, 92vw); padding: 20px 22px; }
+dialog#savedDlg::backdrop { background: rgba(0,0,0,.6); }
+#savedDlg h2 { margin: 0 0 12px; font-size: 17px; }
+.save-row { display: flex; gap: 6px; }
+.save-row input { height: 32px; border-radius: 0; }
+.save-row button { height: 32px; border-radius: 0; padding: 0 20px; }
+#savedMsg.error { color: var(--danger); }
+#savedMsg.ok { color: var(--ok); }
+.saved-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; border-top: 1px solid var(--line); }
+.saved-list li { display: flex; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.saved-list li.empty { color: var(--muted); }
+.saved-info { flex: 1; min-width: 0; }
+.saved-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-info .muted { font-size: 12px; }
+.saved-list button { border-radius: 0; padding: 6px 14px; font-size: 13px; }
+.saved-list button.del.confirm { border-color: var(--danger); color: var(--danger); }

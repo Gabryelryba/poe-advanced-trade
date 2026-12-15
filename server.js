@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const zlib = require('node:zlib');
+const crypto = require('node:crypto');
 const { multiSearch } = require('./multi');
 const { createLimiter } = require('./ratelimit');
 
@@ -89,11 +90,56 @@ function readState() {
   }
 }
 
-function writeState(state) {
+function writeJsonFile(file, data) {
   fs.mkdirSync(SESSION_DIR, { recursive: true, mode: 0o700 });
-  const tmp = `${STATE_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state), { mode: 0o600 });
-  fs.renameSync(tmp, STATE_FILE); // atomic: a crash mid-write never leaves a broken file
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+  fs.renameSync(tmp, file); // atomic: a crash mid-write never leaves a broken file
+}
+
+function writeState(state) {
+  writeJsonFile(STATE_FILE, state);
+}
+
+// ----------------------------------------------------------- saved searches
+// Searches the user saved with a title. Only the form is kept (like the
+// last-search state); loading one fills the form, it doesn't run it.
+const SAVED_FILE = path.join(SESSION_DIR, 'saved-searches.json');
+const MAX_TITLE = 80;
+
+function readSaved() {
+  try {
+    const list = JSON.parse(fs.readFileSync(SAVED_FILE, 'utf8'));
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+// Saving under a title that already exists (case-insensitive) updates it.
+function saveSearch({ title, form }) {
+  const clean = String(title || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE);
+  if (!clean) throw Object.assign(new Error('Give the search a title.'), { status: 400 });
+  if (!form || typeof form !== 'object' || !Array.isArray(form.items)) throw Object.assign(new Error('Nothing to save.'), { status: 400 });
+  const list = readSaved();
+  const now = Date.now();
+  let entry = list.find((s) => s.title.toLowerCase() === clean.toLowerCase());
+  const updated = Boolean(entry);
+  if (entry) Object.assign(entry, { title: clean, form, updatedAt: now });
+  else {
+    entry = { id: crypto.randomUUID(), title: clean, form, createdAt: now, updatedAt: now };
+    list.push(entry);
+  }
+  writeJsonFile(SAVED_FILE, list);
+  return { ...entry, updated };
+}
+
+function deleteSearch(id) {
+  const list = readSaved();
+  const next = list.filter((s) => s.id !== id);
+  if (next.length === list.length) return false;
+  writeJsonFile(SAVED_FILE, next);
+  return true;
 }
 
 // Checks the session without using trade quota: /my-account returns the
@@ -289,6 +335,24 @@ const server = http.createServer(async (req, res) => {
     // search needs the account session.
     if (['/api/search', '/api/fetch', '/api/multi'].includes(p) && !sessionValid()) {
       return send(res, 401, { error: { message: 'Log in to Path of Exile to search.' }, loginRequired: true });
+    }
+
+    if (p === '/api/saved') {
+      if (req.method === 'GET') {
+        const searches = readSaved().sort((a, b) => b.updatedAt - a.updatedAt);
+        return send(res, 200, { searches });
+      }
+      if (req.method === 'POST') {
+        try {
+          return send(res, 200, saveSearch(await readBody(req)));
+        } catch (err) {
+          return send(res, err.status || 500, { error: { message: err.message } });
+        }
+      }
+    }
+    const savedMatch = p.match(/^\/api\/saved\/([0-9a-f-]{36})$/);
+    if (savedMatch && req.method === 'DELETE') {
+      return deleteSearch(savedMatch[1]) ? send(res, 200, { ok: true }) : send(res, 404, { error: { message: 'Saved search not found.' } });
     }
 
     if (p === '/api/state') {
