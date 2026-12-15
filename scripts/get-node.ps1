@@ -23,8 +23,12 @@ try {
   }
 
   Write-Host ' Node.js was not found: downloading a private copy for this app (first run only, about 30 MB)...'
-  $release = Invoke-RestMethod 'https://nodejs.org/dist/index.json' | Where-Object { $_.lts } | Select-Object -First 1
-  $version = $release.version
+  # Save to a variable first: Windows PowerShell 5.1 sends a JSON array down the
+  # pipeline as one object, so piping Invoke-RestMethod directly would not filter.
+  $index = Invoke-RestMethod 'https://nodejs.org/dist/index.json'
+  $release = $index | Where-Object { $_.lts } | Select-Object -First 1
+  $version = [string]$release.version
+  if ($version -notmatch '^v\d+\.\d+\.\d+$') { throw "Unexpected Node.js version '$version' from nodejs.org." }
   $name = "node-$version-win-$arch"
   $base = "https://nodejs.org/dist/$version"
   New-Item -ItemType Directory -Force -Path $runtime | Out-Null
