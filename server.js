@@ -47,6 +47,55 @@ function saveSession() {
   fs.chmodSync(SESSION_FILE, 0o600);
 }
 
+// POESESSID is the whole login: the site has no refresh token. Measured on
+// the site: the cookie lasts 30 days from login and is not rotated or extended
+// by later requests, so the only renewal is logging in again. The desktop app
+// passes the cookie's real expiry; a pasted session gets the 30-day estimate.
+const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+
+function sessionValid() {
+  if (!session.poesessid) return false;
+  if (session.expiresAt && Date.now() >= session.expiresAt) {
+    log('session expired');
+    clearSession();
+    return false;
+  }
+  return true;
+}
+
+function sessionInfo() {
+  const connected = sessionValid();
+  return {
+    connected,
+    account: connected ? session.account : null,
+    expiresAt: connected ? session.expiresAt || null : null,
+    expiresEstimated: connected ? Boolean(session.expiresEstimated) : false,
+  };
+}
+
+// ---------------------------------------------------------------- app state
+// The last search form (item tabs, filters, total stat filters, league...),
+// saved in a file next to the session so it survives restarts and doesn't
+// depend on the port the app happened to use (the page's own storage is per
+// port). Results are not saved: prices and listings change, so the app runs
+// the saved search again when you come back.
+const STATE_FILE = path.join(SESSION_DIR, 'state.json');
+
+function readState() {
+  try {
+    return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function writeState(state) {
+  fs.mkdirSync(SESSION_DIR, { recursive: true, mode: 0o700 });
+  const tmp = `${STATE_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state), { mode: 0o600 });
+  fs.renameSync(tmp, STATE_FILE); // atomic: a crash mid-write never leaves a broken file
+}
+
 // Checks the session without using trade quota: /my-account returns the
 // account page when logged in and redirects to the login page otherwise.
 async function checkSession(poesessid) {
@@ -192,13 +241,13 @@ function send(res, status, obj) {
   res.end(body);
 }
 
-function readBody(req) {
+function readBody(req, maxBytes = 1e6) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > 1e6) {
+      if (size > maxBytes) {
         reject(new Error('Request body too large'));
         req.destroy();
       } else chunks.push(c);
@@ -238,8 +287,16 @@ const server = http.createServer(async (req, res) => {
 
     // The app only works logged in: every route that talks to the trade
     // search needs the account session.
-    if (['/api/search', '/api/fetch', '/api/multi'].includes(p) && !session.poesessid) {
+    if (['/api/search', '/api/fetch', '/api/multi'].includes(p) && !sessionValid()) {
       return send(res, 401, { error: { message: 'Log in to Path of Exile to search.' }, loginRequired: true });
+    }
+
+    if (p === '/api/state') {
+      if (req.method === 'GET') return send(res, 200, readState());
+      if (req.method === 'PUT') {
+        writeState(await readBody(req)); // only the form: results go stale, so they are fetched again
+        return send(res, 200, { ok: true });
+      }
     }
 
     if (req.method === 'POST' && p === '/api/search') {
@@ -284,7 +341,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === '/api/session') {
       if (req.method === 'GET') {
-        return send(res, 200, { connected: Boolean(session.poesessid), account: session.account });
+        return send(res, 200, sessionInfo());
       }
       if (req.method === 'POST') {
         const { poesessid } = await readBody(req);
@@ -319,10 +376,13 @@ const server = http.createServer(async (req, res) => {
 
 // Used by the desktop window (desktop/main.js): after the site login it hands
 // the session over directly, without going through the browser.
-function setSession({ poesessid, account = null }) {
-  session = { poesessid, account, checkedAt: Date.now() };
+// expiresAt: the cookie's real expiry in ms (desktop login); without it, the
+// 30-day lifetime measured on the site is used as an estimate.
+function setSession({ poesessid, account = null, expiresAt = null }) {
+  const estimated = !expiresAt;
+  session = { poesessid, account, checkedAt: Date.now(), expiresAt: expiresAt || Date.now() + SESSION_LIFETIME_MS, expiresEstimated: estimated };
   saveSession();
-  log(`logged in${account ? ` as ${account}` : ''}`);
+  log(`logged in${account ? ` as ${account}` : ''}, session valid until ${new Date(session.expiresAt).toISOString().slice(0, 10)}`);
 }
 
 function clearSession() {

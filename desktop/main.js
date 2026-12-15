@@ -80,7 +80,9 @@ async function captureSession(win) {
   const ses = electronSession.fromPartition(PARTITION);
   const [cookie] = await ses.cookies.get({ url: SITE, name: 'POESESSID' });
   if (!cookie) return null;
-  server.setSession({ poesessid: cookie.value, account: info.account });
+  // the cookie's own expiry (30 days from login on the site): there is no refresh token
+  const expiresAt = cookie.expirationDate ? Math.round(cookie.expirationDate * 1000) : null;
+  server.setSession({ poesessid: cookie.value, account: info.account, expiresAt });
   return { ok: true, account: info.account };
 }
 
@@ -205,12 +207,19 @@ app.whenReady().then(async () => {
   for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) mainWin.on(ev, saveSoon);
   mainWin.on('close', () => { clearTimeout(boundsTimer); saveWindowState(mainWin); });
   mainWin.loadURL(`http://localhost:${port}`);
+  checkSession();
+  // The session doesn't rotate, but it can end early (logged out on the site,
+  // password change). Check again every 6 hours while the app is open.
+  setInterval(checkSession, 6 * 60 * 60 * 1000);
+});
+
+function checkSession() {
   silentRefresh().then((r) => {
     if (!r) return; // site unreachable (offline, Cloudflare check): keep the saved session
-    if (r.loggedOut) server.clearSession(); // expired on the site: back to the login screen
-    if (!mainWin.isDestroyed()) mainWin.webContents.send('poe-session-changed');
+    if (r.loggedOut) server.clearSession(); // no longer valid on the site: back to the login screen
+    if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('poe-session-changed');
   });
-});
+}
 
 app.on('window-all-closed', () => app.quit());
 // stopped from the terminal (Ctrl+C) or by the system: close windows normally

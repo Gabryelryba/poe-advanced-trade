@@ -5,7 +5,7 @@
 // One item = regular search (result list, like the site).
 // Two or more = combination search (/api/multi).
 (() => {
-  const STORE = 'searchPage.v2';
+  const LEGACY_STORE = 'searchPage.v2'; // where earlier versions saved the form
   const PAGE = 10;
   const editors = [];
   let active = 0;
@@ -78,9 +78,14 @@
       .map((f) => ({ id: f.id, min: f.value.min ?? null, max: f.value.max ?? null, text: state.statById.get(f.id)?.text }));
   }
 
-  // -------------------------------------------------------- saved state
+  // ------------------------------------------------------- saved search
+  // Only the form is saved (in the app's state file, through /api/state):
+  // results are not, because prices and listings change. When you come back
+  // logged in and a search was saved, it runs again (see rerunSavedSearch).
+  let loaded = false; // don't save the empty default form over the saved one while starting
   function snapshot() {
     return {
+      league: $('#league').value,
       status: $('#status').value,
       sort: $('#sort').value,
       items: editors.map((ed) => ed.getQuery()),
@@ -92,10 +97,19 @@
     };
   }
   function save() {
-    try { localStorage.setItem(STORE, JSON.stringify(snapshot())); } catch {}
+    if (!loaded) return;
+    fetch('/api/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ form: snapshot() }) }).catch(() => {});
   }
   let saveTimer;
   const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
+
+  // a saved form only counts as a search if it filters something
+  function hasSearch(s) {
+    const itemSet = (q) => Boolean(q && (q.name || q.type || q.term
+      || (q.stats || []).some((g) => (g.filters || []).length)
+      || Object.values(q.filters || {}).some((g) => Object.keys(g.filters || {}).length)));
+    return Boolean(s && ((s.items || []).some(itemSet) || (s.sums || []).length));
+  }
 
   function restore(s) {
     parkGlobals();
@@ -103,6 +117,7 @@
     $('#sumRows').innerHTML = '';
     for (const q of s?.items?.length ? s.items : [null]) addItem(q);
     for (const f of s?.sums || []) addSumRow(f);
+    if (s?.league && state.leagues.some((l) => l.id === s.league)) setSelectValue($('#league'), s.league);
     if (s?.status) setSelectValue($('#status'), s.status);
     if (s?.sort) $('#sort').value = s.sort;
     if (s?.depth) $('#mDepth').value = s.depth;
@@ -115,10 +130,7 @@
   async function doImport() {
     try {
       const r = await api('/api/import', { method: 'POST', body: { text: $('#importText').value } });
-      if (r.league && state.leagues.some((l) => l.id === r.league)) {
-        setSelectValue($('#league'), r.league);
-        localStorage.setItem('league', r.league);
-      }
+      if (r.league && state.leagues.some((l) => l.id === r.league)) setSelectValue($('#league'), r.league);
       if (r.query.status?.option) setSelectValue($('#status'), r.query.status.option);
       editors[active].setQuery(r.query);
       $('#importText').value = '';
@@ -135,50 +147,21 @@
   const sortValue = () => { const [k, dir] = $('#sort').value.split(':'); return { [k]: dir }; };
   const withStatus = (q) => ({ ...q, status: { option: $('#status').value } });
 
-  // ---------------------------------------------- locally saved results
-  // The last search (list or combinations) is kept in the page's local
-  // storage: after closing and reopening the app it comes back as it was,
-  // with a note on when it ran (prices and listings may have changed).
-  const RESULTS = 'searchPage.results';
-
-  function saveResults(data) {
-    try {
-      localStorage.setItem(RESULTS, JSON.stringify({ ...data, at: data.at || Date.now() }));
-    } catch {
-      // too big for local storage: not saved
-      localStorage.removeItem(RESULTS);
-    }
+  // ------------------------------------------- saved search from last time
+  // Logged in with a saved search: say so, run it again and show fresh results.
+  let rerunPending = false;
+  function rerunSavedSearch() {
+    if (!rerunPending || !loaded || document.body.dataset.session !== 'on') return;
+    rerunPending = false;
+    const note = $('#savedNotice');
+    note.hidden = false;
+    note.textContent = 'You have a saved search from your last session. Searching again with current listings…';
+    search({ fromSaved: true });
   }
 
-  function savedNote(at) {
-    const when = new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const note = document.createElement('div');
-    note.className = 'saved-note';
-    note.innerHTML = `Saved results from the search on ${esc(when)} (${esc(timeAgo(at))}). Prices and listings may have changed since.
-      <button type="button" class="ghost small">Search again</button>`;
-    $('button', note).onclick = search;
-    return note;
-  }
-
-  function restoreResults() {
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(RESULTS)); } catch {}
-    if (!saved) return false;
-    $('#list').innerHTML = '';
-    if (saved.kind === 'single' && saved.single?.entries?.length) {
-      single = saved.single;
-      for (const entry of single.entries) $('#list').append(renderItem(entry));
-      singleSummary();
-    } else if (saved.kind === 'multi' && saved.result) {
-      renderCombos(saved.result, saved.payload);
-    } else return false;
-    $('#list').prepend(savedNote(saved.at));
-    return true;
-  }
-
-  async function search() {
+  async function search({ fromSaved = false } = {}) {
+    if (!fromSaved) $('#savedNotice').hidden = true;
     save();
-    localStorage.removeItem(RESULTS);
     $('#list').innerHTML = '';
     $('#more').hidden = true;
     const btn = $('#searchBtn');
@@ -188,8 +171,10 @@
     try {
       if (editors.length < 2) await searchSingle();
       else await searchMulti();
+      if (fromSaved) $('#savedNotice').textContent = 'This is your saved search from your last session, with current listings.';
     } catch (err) {
       setSummary('error', esc(err.message));
+      if (fromSaved) $('#savedNotice').textContent = 'You have a saved search from your last session, but it could not run now. Press Search to try again.';
     } finally {
       btn.disabled = false;
       btn.textContent = label;
@@ -223,7 +208,6 @@
       $('#more').disabled = false;
     }
     singleSummary();
-    saveResults({ kind: 'single', single: s });
   }
 
   function singleSummary() {
@@ -268,10 +252,7 @@
         const msg = JSON.parse(line);
         if (msg.type === 'progress') setSummary('progress', esc(msg.msg));
         else if (msg.type === 'error') throw new Error(msg.message);
-        else if (msg.type === 'result') {
-          renderCombos(msg, payload);
-          saveResults({ kind: 'multi', payload, result: msg });
-        }
+        else if (msg.type === 'result') renderCombos(msg, payload);
       }
     }
   }
@@ -360,9 +341,7 @@
       return setSummary('error', `Failed to load trade data: ${esc(err.message)}`);
     }
     fillSelect($('#league'), state.leagues);
-    const savedLeague = localStorage.getItem('league');
-    if (savedLeague && state.leagues.some((l) => l.id === savedLeague)) $('#league').value = savedLeague;
-    $('#league').onchange = () => localStorage.setItem('league', $('#league').value);
+    $('#league').onchange = saveSoon;
     searchSelect($('#league'));
 
     const statusOpts = state.filterGroups.find((g) => g.id === 'status_filters')?.filters[0]?.option?.options || [];
@@ -373,12 +352,25 @@
     $('#sumAdd').append(addStatInput('+ Add Total Stat Filter', (id) => { addSumRow({ id }); saveSoon(); }));
 
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(STORE)); } catch {}
+    try { saved = (await api('/api/state')).form || null; } catch {}
+    // earlier versions kept the form in the page's own storage: move it to the state file once
+    if (!saved) {
+      try { saved = JSON.parse(localStorage.getItem(LEGACY_STORE)); } catch {}
+      if (saved && !saved.league) saved.league = localStorage.getItem('league');
+    }
+    for (const k of [LEGACY_STORE, 'searchPage.results', 'league']) localStorage.removeItem(k);
     restore(saved);
-    if (!restoreResults()) setSummary('muted', 'Build the search and press Search. To combine items, use “+ Add Item”.');
+    loaded = true;
+    save();
+    setSummary('muted', 'Build the search and press Search. To combine items, use “+ Add Item”.');
+    rerunPending = hasSearch(saved);
+    rerunSavedSearch();
   }
 
-  $('#searchBtn').onclick = search;
+  // the login screen went away (logged in now, or already logged in at start)
+  document.addEventListener('session-changed', rerunSavedSearch);
+
+  $('#searchBtn').onclick = () => search();
   $('#more').onclick = () => loadMore().catch((err) => setSummary('error', esc(err.message)));
   $('#importBtn').onclick = doImport;
   $('#importText').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doImport(); } });

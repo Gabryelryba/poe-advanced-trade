@@ -35,7 +35,10 @@
 <div id="app" hidden>
   <header class="top">
     <h1>PoE <span>Advanced Trade</span></h1>
-    <button type="button" id="accountBtn" class="account" title="Your account"></button>
+    <div class="top-right">
+      <button type="button" id="sessionWarn" class="session-warn" hidden></button>
+      <button type="button" id="accountBtn" class="account" title="Your account"></button>
+    </div>
   </header>
 
   <dialog id="accountDlg">
@@ -43,6 +46,7 @@
       <h2>Your account</h2>
       <p class="acct-name" id="acctName"></p>
       <p class="muted">Searches are using your account.</p>
+      <p class="muted" id="acctExpiry"></p>
       <div class="dlg-actions">
         <button type="button" id="switchAccount" class="ghost" hidden>Switch account</button>
         <button type="button" id="sessDisconnect" class="ghost">Log Out</button>
@@ -100,6 +104,7 @@
     </div>
 
     <section class="results">
+      <div id="savedNotice" class="saved-note" role="status" hidden></div>
       <div class="results-head">
         <div id="summary" class="muted"></div>
         <label class="sort">Sort by

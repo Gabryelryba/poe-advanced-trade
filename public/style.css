@@ -325,3 +325,20 @@ button.sso { width: 100%; padding: 12px; font-size: 15px; margin: 6px 0; }
   background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
   background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 26px;
 }
+
+/* header: session-expiry warning next to the account button */
+.top-right { display: flex; align-items: center; gap: 10px; }
+.session-warn { background: #2a2416; color: #e6cf9a; border: 1px solid #6b5426; border-radius: 0; font-size: 13px; padding: 6px 12px; }
+.session-warn:hover { border-color: var(--accent); }
+#savedNotice { border-color: #4a4126; background: #1d1b16; color: #e6cf9a; }
+
+/* narrow windows: stack the two columns so labels keep their room */
+@media (max-width: 1100px) {
+  .filters { grid-template-columns: 1fr; }
+  .searchbar { flex-wrap: wrap; }
+  .item-search-box { flex-basis: 100%; }
+  .searchbar .bar-slot { flex: 1; gap: 10px; }
+  .searchbar .bar-league, .searchbar .bar-status { flex: 1; width: auto; }
+  .search-actions { grid-template-columns: 1fr; gap: 8px; }
+  .actions-right { justify-content: center; }
+}

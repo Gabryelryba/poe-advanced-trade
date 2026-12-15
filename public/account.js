@@ -31,6 +31,11 @@
     }, 3500);
   }
 
+  // The site's login lasts 30 days and has no refresh token: the only renewal
+  // is logging in again. Warn a few days ahead so it doesn't end mid-search.
+  const WARN_DAYS = 3;
+  const DAY = 24 * 60 * 60 * 1000;
+
   function render() {
     const on = current.connected;
     $('#loginScreen').hidden = on;
@@ -38,6 +43,20 @@
     if (!on && dlg.open) dlg.close();
     btn.textContent = current.account || 'Your account';
     $('#acctName').textContent = current.account || 'Logged in';
+
+    const exp = on && current.expiresAt ? new Date(current.expiresAt) : null;
+    const date = exp ? exp.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+    $('#acctExpiry').textContent = exp
+      ? `The site keeps you logged in until about ${date}${current.expiresEstimated ? ' (estimated)' : ''}. After that, log in again.`
+      : '';
+    const daysLeft = exp ? Math.ceil((exp - Date.now()) / DAY) : Infinity;
+    const warn = $('#sessionWarn');
+    warn.hidden = !(daysLeft <= WARN_DAYS);
+    warn.textContent = daysLeft <= 1 ? 'Session ends today · Log in again' : `Session ends in ${daysLeft} days · Log in again`;
+
+    // the page reruns the saved search once the app is visible
+    document.body.dataset.session = on ? 'on' : 'off';
+    document.dispatchEvent(new Event('session-changed'));
   }
 
   async function refresh() {
@@ -45,11 +64,10 @@
     render();
   }
 
-  function loggedIn(account) {
-    current = { connected: true, account };
+  async function loggedIn(account) {
     say('', '');
-    render();
-    toast(`Logged in as ${account || 'your account'}`);
+    await refresh(); // picks up the new session's expiry too
+    toast(`Logged in as ${current.account || account || 'your account'}`);
   }
 
   btn.onclick = () => dlg.showModal();
@@ -100,6 +118,15 @@
     await signOut();
     render();
     desktopLogin();
+  };
+
+  // renewing works the same way: logging in again while still logged in would
+  // keep the old cookie, so log out first and then log in for a fresh 30 days
+  $('#sessionWarn').onclick = async () => {
+    await signOut();
+    render();
+    say('muted', 'Log in again to keep searching for another 30 days.');
+    if (desktop) desktopLogin();
   };
 
   // the server refused a search because there is no session anymore

@@ -61,7 +61,10 @@ saved searches are kept outside the app folder, so you don't lose them.
     (e.g. *+# total to Dexterity* includes Dexterity and "all Attributes").
   - **Explicit**, **Implicit** and the others count only that exact modifier.
 - **Import**: paste a pathofexile.com/trade2 link to load that search into the current item.
-- Your form and last results are saved, so they are still there when you reopen the app.
+- Your search form is saved. Results are not, because prices and listings change: when you reopen the
+  app (or log in again) with a saved search, it tells you and runs that search again with current listings.
+- You stay logged in between runs. The site keeps a login for about 30 days; a few days before it ends
+  the app shows **Session ends in N days · Log in again** at the top.
 
 ## Good to know
 
@@ -142,5 +145,14 @@ the pages the login window went through (no query strings, no cookies).
 ### Where data is stored
 
 - Session: `~/.config/poe2-trade/session.json` (outside the app folder, readable only by your user).
+- Search form: `~/.config/poe2-trade/state.json` (results are never saved; the search runs again).
 - Window size and position: `~/.config/poe2-trade/window.json`.
-- Form and last results: the app window's local storage.
+
+### Session lifetime (no refresh token)
+
+The trade site's login is only the `POESESSID` cookie; there is no OAuth token and no refresh token.
+Measured on the site: the cookie lasts 30 days from login, and later requests neither rotate its value nor
+extend its expiry. So the app stores the cookie's real expiry with the session (30 days when pasted by
+hand), treats it as logged out after that, checks the session with the site on start and every 6 hours,
+and offers **Log in again** in the last 3 days. Logging in again while still logged in would keep the
+old cookie, so that button logs out first.
