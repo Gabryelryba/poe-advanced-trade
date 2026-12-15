@@ -326,9 +326,13 @@
       <details><summary>Mods and requirements</summary>${requirementsHtml(item)}<ul class="mods">${modList(item)}</ul></details>
       <div class="pick-foot">
         <span class="muted">${esc(listing.account?.lastCharacterName || listing.account?.name || '')} · Listed ${timeAgo(listing.indexed)}</span>
-        ${listing.whisper ? '<button type="button" class="whisper">Whisper</button>' : ''}
+        <span class="item-actions">
+          ${tradeLinkHtml}
+          ${listing.whisper ? '<button type="button" class="whisper">Whisper</button>' : ''}
+        </span>
       </div>`;
     whisperButton(el, listing);
+    tradeLinkButton(el, { listing, item });
     return el;
   }
 

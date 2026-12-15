@@ -263,6 +263,48 @@ function requirementsHtml(item) {
 
 const priceText = (p) => (p ? `${p.amount}× ${esc(currencyName(p.currency))}` : 'No listed price');
 
+// ----------------------------------------- link to the same item on the site
+// The site has no URL for one listing, but its search URLs carry the query
+// itself (gzip JSON in base64url, the "H4sI..." part). So the link is a search
+// narrowed to this listing: seller account, base type (name + base for
+// uniques), exact item level and exact price. Built locally: no search is
+// spent until the site page is opened.
+async function encodeTradeQuery(query) {
+  const gz = new Blob([JSON.stringify(query)]).stream().pipeThrough(new CompressionStream('gzip'));
+  const bytes = new Uint8Array(await new Response(gz).arrayBuffer());
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function itemTradeQuery({ listing, item }) {
+  const type = item.baseType || item.typeLine;
+  const q = { status: { option: 'any' }, stats: [{ type: 'and', filters: [] }], filters: {} };
+  if (item.rarity === 'Unique' && item.name) q.name = item.name;
+  if (type) q.type = type;
+  if (item.ilvl) q.filters.type_filters = { filters: { ilvl: { min: item.ilvl, max: item.ilvl } } };
+  const trade = {};
+  if (listing.account?.name) trade.account = { input: listing.account.name };
+  const p = listing.price;
+  if (p && CURRENCY_LABEL[p.currency]) trade.price = { min: p.amount, max: p.amount, option: p.currency };
+  if (Object.keys(trade).length) q.filters.trade_filters = { filters: trade };
+  return q;
+}
+
+async function itemTradeUrl(entry) {
+  const league = entry.item.league || '';
+  return `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(league)}/${await encodeTradeQuery(itemTradeQuery(entry))}`;
+}
+
+const tradeLinkHtml = '<a class="trade-link" target="_blank" rel="noopener" title="Open this listing on the trade site">Open on pathofexile.com</a>';
+
+// fills in the link of a card's "Open on pathofexile.com" button
+function tradeLinkButton(el, entry) {
+  const a = $('.trade-link', el);
+  if (!a) return;
+  itemTradeUrl(entry).then((url) => (a.href = url)).catch(() => a.remove());
+}
+
 function whisperButton(el, listing) {
   const wb = $('.whisper', el);
   if (!wb) return;
@@ -302,9 +344,13 @@ function renderItem({ listing, item }) {
       <div class="muted">${esc(listing.price?.type || '')}</div>
       <div class="muted">${esc(acc.lastCharacterName || acc.name || '')}${acc.online ? ' <span class="online">● online</span>' : ''}</div>
       <div class="muted">Listed ${timeAgo(listing.indexed)}</div>
-      ${listing.whisper ? '<button type="button" class="whisper">Whisper</button>' : ''}
+      <div class="item-actions">
+        ${tradeLinkHtml}
+        ${listing.whisper ? '<button type="button" class="whisper">Whisper</button>' : ''}
+      </div>
     </div>`;
   whisperButton(el, listing);
+  tradeLinkButton(el, { listing, item });
   return el;
 }
 

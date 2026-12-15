@@ -342,3 +342,12 @@ button.sso { width: 100%; padding: 12px; font-size: 15px; margin: 6px 0; }
   .search-actions { grid-template-columns: 1fr; gap: 8px; }
   .actions-right { justify-content: center; }
 }
+
+/* result cards: "Open on pathofexile.com" next to Whisper */
+.item-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.trade-link {
+  display: inline-flex; align-items: center; padding: 5px 10px; font-size: 12px; text-decoration: none;
+  background: var(--panel-2); color: var(--text); border: 1px solid var(--line); cursor: pointer;
+}
+.trade-link:hover { border-color: var(--accent); }
+.trade-link:not([href]) { opacity: .5; pointer-events: none; }
