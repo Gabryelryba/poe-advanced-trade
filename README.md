@@ -10,16 +10,14 @@ keep refining it.
 
 ## How to install and run (Windows)
 
-You only do steps 1 and 2 once.
-
-1. **Install Node.js.** Go to <https://nodejs.org>, download the **LTS** version and install it
-   (click Next until Finish; the default options are fine).
-2. **Download this app.** At the top of this page click the green **Code** button, then
+1. **Download this app.** At the top of this page click the green **Code** button, then
    **Download ZIP**. Open the downloaded ZIP and extract it to a folder you like
    (for example `Documents\poe-advanced-trade`).
-3. **Start it.** Open that folder and double-click **`start.bat`**.
-   - The first time, it installs what the app needs (about 200 MB, a minute or two).
-     After that it opens right away.
+2. **Start it.** Open that folder and double-click **`start.bat`**.
+   - The first time, it downloads what the app needs (a minute or two). After that it opens right away.
+   - You don't need to install anything else. If Node.js is not on your computer, the app downloads its
+     own copy into the `.runtime` folder inside the app folder. Nothing is installed on Windows and no
+     admin rights are needed; deleting the app folder removes it.
    - If Windows shows "Windows protected your PC", click **More info** → **Run anyway**.
      This happens with any script downloaded from the internet.
 
@@ -36,13 +34,16 @@ Your session stays only on your computer and is only sent to pathofexile.com.
 
 ## macOS and Linux
 
-Install Node.js (LTS) from <https://nodejs.org> or your package manager, then in a terminal:
+In a terminal:
 
 ```bash
 git clone https://github.com/Gabryelryba/poe-advanced-trade.git
 cd poe-advanced-trade
 ./start.sh
 ```
+
+If Node.js 18 or newer is not installed, `start.sh` downloads its own copy into `.runtime/`, like on
+Windows (it needs `curl` and `tar`, which come with macOS and most Linux systems).
 
 ## Updating
 
@@ -73,9 +74,9 @@ saved searches are kept outside the app folder, so you don't lose them.
 
 ## Troubleshooting
 
-- **"Node.js is not installed"**: install it (step 1), then close and reopen the folder and run
-  `start.bat` again.
-- **Installation failed**: check your internet connection and run `start.bat` again.
+- **"Could not download Node.js"** or **Installation failed**: check your internet connection and run
+  `start.bat` again. If it keeps failing, install Node.js LTS from <https://nodejs.org> and try again;
+  the app then uses that one.
 - **Log in window stays on the "verify you are human" page**: complete the check in that window.
   If it keeps reloading, close the window and try again.
 - **Searches say the rate limit was exceeded**: wait the few minutes shown and try again.
@@ -105,6 +106,9 @@ as GGG asks of tools), `POESESSID` (session cookie instead of logging in through
 - `desktop/`: Electron window and the Steam login window.
 - `public/`: the page (search form built from the site's own filter catalog).
 - `scripts/launch.js`: `npm start`; makes sure the Electron binary was downloaded, then runs it.
+- `start.bat` / `start.sh`: one-click start. They use Node.js 18+ if installed; otherwise they download
+  the latest Node.js LTS from nodejs.org into `.runtime/` (`scripts/get-node.ps1` on Windows), verified
+  against the official `SHASUMS256.txt`.
 
 ### How it works
 
