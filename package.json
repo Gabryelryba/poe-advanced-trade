@@ -1,0 +1,19 @@
+{
+  "name": "poe-advanced-trade",
+  "productName": "PoE Advanced Trade",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Path of Exile 2 trade search with multi-item searches by total stats",
+  "main": "desktop/main.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node scripts/launch.js",
+    "server": "node server.js",
+    "test": "node --test test/multi.test.js test/ratelimit.test.js"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  }
+}
